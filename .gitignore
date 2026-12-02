@@ -35,6 +35,9 @@ unified_field_*.npz
 *.png
 !docs/figures/*.png
 
+# Experiments not yet part of the pipeline (peak-finder alternatives)
+experiments/
+
 # Report drafts -- the Markdown source is tracked, exports are not
 *.docx
 ~$*
