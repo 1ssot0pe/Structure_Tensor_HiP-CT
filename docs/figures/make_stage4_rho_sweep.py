@@ -5,7 +5,7 @@ tensor, against the integration scale rho. Line: the 5,000-seed run. Band:
 range over the five seed counts (1,000-5,000). Plotted exactly as recorded in
 results/seed_rho_curves.json (14 log-spaced rho; no smoothing).
 
-Drawn to journal specifications: 90 mm single-column width, Arial 7 pt, no
+Drawn to journal specifications: 90 mm single-column width, the shared figstyle.py style, no
 title or gridlines, units on both axes, black text, Wong (2011) blue.
 
 Writes stage4_rho_sweep.png (600 dpi) and stage4_rho_sweep.pdf (vector).
@@ -36,24 +36,14 @@ RHO_STAGE1 = 2 ** 0.5    # Stage 1's rho on this chunk (stage4_sigma_rho.json)
 CHUNK_HALF = 24          # 48^3 chunk; the Gaussian window reaches ~4 rho
 LINE_SEEDS = "5000"
 
-BLUE, GREY, SHADE = "#0072B2", "#808080", "#ececec"   # Wong (2011) blue
-MM = 1 / 25.4
+import sys                                               # noqa: E402
+
+sys.path.insert(0, HERE)
+from figstyle import BLUE, GREY, MM, SHADE, SMALL, apply  # noqa: E402
 
 
 def main():
-    plt.rcParams.update({
-        "font.family": "sans-serif",
-        "font.sans-serif": ["Arial", "Helvetica", "DejaVu Sans"],
-        "mathtext.fontset": "custom", "mathtext.rm": "Arial",
-        "mathtext.it": "Arial:italic",
-        "font.size": 7, "axes.labelsize": 7,
-        "xtick.labelsize": 6.5, "ytick.labelsize": 6.5,
-        "axes.linewidth": 0.5,
-        "xtick.major.width": 0.5, "ytick.major.width": 0.5,
-        "xtick.major.size": 2.5, "ytick.major.size": 2.5,
-        "axes.spines.top": False, "axes.spines.right": False,
-        "pdf.fonttype": 42, "savefig.facecolor": "white",
-    })
+    apply()
     with open(DATA) as f:
         d = json.load(f)
     rhos = d["rhos"]
@@ -72,13 +62,13 @@ def main():
     # Where the 4-rho Gaussian window exceeds the chunk's half-width.
     xmax = rhos[-1] * 1.1
     ax.axvspan(CHUNK_HALF / 4, xmax, color=SHADE, lw=0, zorder=0)
-    ax.text((CHUNK_HALF / 4 * xmax) ** 0.5, 2, "window >\nchunk", fontsize=6,
+    ax.text((CHUNK_HALF / 4 * xmax) ** 0.5, 2, "window >\nchunk", fontsize=SMALL,
             ha="center", va="bottom", linespacing=1.1)
 
     # Stage 1's data-driven choice.
     ax.axvline(RHO_STAGE1, color=GREY, lw=0.6, ls=(0, (3, 2)), zorder=1)
     ax.text(RHO_STAGE1 * 1.05, 44, "Stage 1\n" + r"($\rho$ = 1.41)",
-            fontsize=6.5, va="top", linespacing=1.15)
+            fontsize=SMALL, va="top", linespacing=1.15)
 
     ax.fill_between(rhos, lo, hi, color=BLUE, alpha=0.25, lw=0, zorder=2)
     ax.plot(rhos, line, color=BLUE, lw=1.0, marker="o", ms=2.2, zorder=3)
@@ -87,7 +77,7 @@ def main():
     ax.annotate(r"$\rho$* = " + f"{rhos[j]:.2f}\n{line[j]:.1f}°",
                 (rhos[j], line[j]), xytext=(0, -6),
                 textcoords="offset points", ha="center", va="top",
-                fontsize=6.5, linespacing=1.15)
+                fontsize=SMALL, linespacing=1.15)
 
     ticks = [1, 2, 4, 8]
     ax.set_xscale("log", base=2)
@@ -98,7 +88,7 @@ def main():
     ax.set_ylim(0, 45)
     ax.set_yticks([0, 10, 20, 30, 40])
     ax.set_xlabel(r"Integration scale $\rho$ (voxels)")
-    ax.set_ylabel("Median angular error (°)")
+    ax.set_ylabel("Median error (°)")
 
     handles = [
         Line2D([], [], color=BLUE, lw=1.0, marker="o", ms=2.2,
@@ -107,7 +97,7 @@ def main():
               label=f"range, {int(seeds[0]):,}–{int(seeds[-1]):,} seeds"),
     ]
     ax.legend(handles=handles, frameon=False, loc="lower left",
-              bbox_to_anchor=(0.33, 0.0), fontsize=6.5, handlelength=1.6,
+              bbox_to_anchor=(0.33, 0.0), fontsize=SMALL, handlelength=1.6,
               borderaxespad=0.3)
 
     fig.savefig(f"{OUT}.png", dpi=600)

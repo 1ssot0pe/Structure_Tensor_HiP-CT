@@ -1,7 +1,8 @@
 """Figure 1: pipeline overview (README).
 
-Five panels, a-e, drawn to journal specifications (190 mm wide, Arial 7 pt,
-bold lowercase panel labels, black text, Wong 2011 colour-blind-safe colours).
+Five panels, a-e, drawn to journal specifications (190 mm wide) in the shared
+style of figstyle.py: Arial at 8/7/6 pt, bold lowercase panel labels, black
+text, Wong (2011) colour-blind-safe colours.
 
 What is computed and what is drawn:
   a  a 2D phantom: two fibre bundles crossing at 85 degrees, with noise.
@@ -45,11 +46,11 @@ ROOT = os.path.dirname(os.path.dirname(HERE))
 DATA = os.path.join(ROOT, "results", "seed_rho_curves.json")
 OUT = os.path.join(HERE, "pipeline_overview")
 
-# Wong (2011), Nature Methods 8:441 -- colour-blind-safe.
-BLUE, ORANGE = "#0072B2", "#D55E00"
-INK, GREY = "#000000", "#808080"
+import sys                                               # noqa: E402
 
-MM = 1 / 25.4
+sys.path.insert(0, HERE)
+from figstyle import (BLACK as INK, BLUE, GREY, LABEL, MM, PANEL,  # noqa: E402
+                      SMALL, VERMILION as ORANGE, apply)
 FW, FH = 190 * MM, 47 * MM          # double-column width
 
 N = 160                              # phantom size (px)
@@ -112,7 +113,7 @@ def rect(x, y, w, h):
 
 
 def text(fig, x, y, s, **kw):
-    kw.setdefault("fontsize", 7)
+    kw.setdefault("fontsize", SMALL)
     kw.setdefault("color", INK)
     fig.text(x / FW, y / FH, s, **kw)
 
@@ -127,6 +128,7 @@ def image_axes(fig, x, y, s, img, alpha=1.0):
     ax.set_xlim(-0.5, N - 0.5)
     ax.set_ylim(-0.5, N - 0.5)
     for sp in ax.spines.values():
+        sp.set_visible(True)
         sp.set_linewidth(0.5)
     return ax
 
@@ -153,17 +155,7 @@ def arrow(fig, x0, x1, y):
 
 # --------------------------------------------------------------------------
 def main():
-    plt.rcParams.update({
-        "font.family": "sans-serif",
-        "font.sans-serif": ["Arial", "Helvetica", "DejaVu Sans"],
-        "mathtext.fontset": "custom", "mathtext.rm": "Arial",
-        "mathtext.it": "Arial:italic", "mathtext.bf": "Arial:bold",
-        "font.size": 7, "axes.linewidth": 0.5,
-        "xtick.major.width": 0.5, "ytick.major.width": 0.5,
-        "xtick.major.size": 2, "ytick.major.size": 2,
-        "xtick.labelsize": 6, "ytick.labelsize": 6,
-        "pdf.fonttype": 42, "savefig.facecolor": "white",
-    })
+    apply()
     img, tissue = phantom()
     theta = plain_tensor_angle(img)
 
@@ -174,9 +166,9 @@ def main():
     titles = ["HiP-CT volume", "Stage 1: scale", "Stage 2: crossing gate",
               "Stage 3: tractography", "Stage 4: optimisation"]
     for k, (x, ti) in enumerate(zip(x0s, titles)):
-        text(fig, x - 0.04, YT + 0.13, "abcde"[k], fontsize=8,
+        text(fig, x - 0.04, YT + 0.13, "abcde"[k], fontsize=PANEL,
              fontweight="bold", va="bottom")
-        text(fig, x + 0.10, YT + 0.13, ti, va="bottom")
+        text(fig, x + 0.10, YT + 0.13, ti, va="bottom", fontsize=LABEL)
     for x in x0s[:-1]:
         arrow(fig, x + S + 0.07, x + 1.50 - 0.07, YB + S / 2)
 
@@ -228,8 +220,8 @@ def main():
             ax.plot(s, -0.14 - 0.5 * s ** 2, color=GREY, lw=1.2)
             ring, label = BLUE, r"$S \approx 0.5$"
         ax.plot(0, 0, "o", ms=6, mfc="none", mec=ring, mew=1.2)
-        ax.text(0, -1.25, kind, ha="center", va="top", fontsize=7)
-        ax.text(0, 1.3, label, ha="center", va="bottom", fontsize=7)
+        ax.text(0, -1.25, kind, ha="center", va="top", fontsize=SMALL)
+        ax.text(0, 1.3, label, ha="center", va="bottom", fontsize=SMALL)
     text(fig, x0s[3], YB - 0.13, r"$S$: junction brightness ratio",
          va="center")
     text(fig, x0s[3], YB - 0.27, r"kept as crossing if $S$ > 0.75",
@@ -246,7 +238,7 @@ def main():
     ax.plot(rhos[j], err[j], "o", ms=3.5, color=BLUE)
     ax.annotate(r"$\rho$* = " + f"{rhos[j]:.2f}", (rhos[j], err[j]),
                 xytext=(0, -5), textcoords="offset points", ha="center",
-                va="top", fontsize=6.5)
+                va="top", fontsize=SMALL)
     ax.set_xscale("log", base=2)
     ax.set_xticks([1, 2, 4, 8])
     ax.set_xticklabels(["1", "2", "4", "8"])
@@ -255,8 +247,8 @@ def main():
     ax.set_yticks([0, 20, 40])
     for sp in ("top", "right"):
         ax.spines[sp].set_visible(False)
-    ax.set_xlabel(r"$\rho$ (voxels)", fontsize=7, labelpad=1)
-    ax.set_ylabel("Error (°)", fontsize=7, labelpad=1)
+    ax.set_xlabel(r"$\rho$ (voxels)", labelpad=1)
+    ax.set_ylabel("Median error (°)", labelpad=1)
 
     fig.savefig(f"{OUT}.png", dpi=600)
     fig.savefig(f"{OUT}.pdf")
