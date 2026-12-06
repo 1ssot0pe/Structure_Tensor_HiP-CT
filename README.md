@@ -54,30 +54,40 @@ Tomography (HiP-CT) of human brain white matter.
 
 ## Result
 
-<p align="center">
-  <img src="docs/figures/stage4_rho_sweep.png" width="560" alt="Median angular error against rho on a log axis. The curve is U-shaped with a minimum of 20.2 degrees at rho = 3.79. Stage 1's choice, rho = 1.41, gives about 30 degrees.">
-</p>
+<img src="docs/figures/key_result.png" width="100%" alt="Three rows of i74 maps (image, refined field, plain tensor at Stage 1's rho and at rho*, per-voxel angle for each, and the median angle over sigma and rho), above three plots: rho curves for all ten recorded runs, the error at Stage 1's rho against rho* for each run, and the 48-cubed chunk split by distance from its centre.">
 
-<sub><b>Figure 2.</b> Median angular error between the refined field and a plain
-structure tensor, against ρ (i74 brain, one 48³-voxel chunk, 20 µm voxels,
-σ = 1.00). Line: 5,000 seeds. Band: range over 1,000–5,000 seeds. Shaded: the
-4ρ Gaussian window exceeds the chunk's half-width. Data:
-<a href="results/seed_rho_curves.json"><code>seed_rho_curves.json</code></a>.
-Script: <a href="docs/figures/make_stage4_rho_sweep.py"><code>make_stage4_rho_sweep.py</code></a>.</sub>
+<sub><b>Figure 2.</b> A plain structure tensor at one scale reproduces the
+tractography-refined field, on every recorded run. <b>a–g</b> Three i74 regions
+(20 µm voxels, centre plane): <b>a</b> image; <b>b</b> refined field;
+<b>c, d</b> plain tensor at Stage 1's ρ and at the region's best ρ (ρ*), as
+direction colour; <b>e, f</b> per-voxel angle to the refined field;
+<b>g</b> median angle over the (σ, ρ) grid. <b>h</b> ρ curves for all ten
+recorded runs (77–5,000 seeds, MSE and MAE objectives); open markers: the 4ρ
+window exceeds the chunk's half-width. <b>i</b> Median angle at Stage 1's ρ and
+at ρ* for each run; open markers: a run with one field update. <b>j</b> The 48³
+chunk split by distance from its centre. Data:
+<a href="results/key_result.json"><code>key_result.json</code></a>. Script:
+<a href="docs/figures/make_key_result.py"><code>make_key_result.py</code></a>.</sub>
 
-The refined field is best reproduced at **σ = 1.00, ρ = 3.79**, with a median
-angular error of 20.2°. The optimum does not change with seed count, or when
-the Stage 3 loss is MAE instead of MSE. Stage 1's choice on the same chunk,
-ρ = 1.41, gives about 30°. Tractography therefore favours a wider integration
-window than the image-only scale selection.
+In every run, the refined field is reproduced best by a wider integration
+window than Stage 1 chose (ρ = 1.41). ρ\* lies between 1.80 and 3.79 and lowers
+the median angle by 2–14°. σ = 1.00 is the best derivative scale in all three
+regions (g). On the 48³ chunk the optimum, **σ = 1.00, ρ = 3.79** (median
+20.2°), does not change with seed count or objective. There the refined field is
+nearly uniform within 16 voxels of the centre (b), which favours large ρ; over
+the remaining 84% of tissue, ρ\* is 3.15 (j). Tractography therefore favours a
+wider window than image-only scale selection.
 Full results: [4_optimising_parameters](4_optimising_parameters/README.md).
 
 ## Limitations
 
 - Real data has no ground truth. Stages 1–3 are validated on phantoms only.
 - ρ\* is resolved only to the grid spacing (about 20%), and it varies between
-  regions (1.8–3.1 on smaller 24³ chunks). About 20° of error remains at the
-  optimum.
+  regions (1.80–3.79). About 14–22° of error remains at the optimum (4.5° in a
+  run with a single field update).
+- Three i74 regions so far. On the 48³ chunk the refined field is nearly
+  uniform around the centre, probably from repeated cone averaging, and it is
+  still changing after six updates.
 - HOST over-calls crossings on i74, and crossings of three or more fibres are
   not resolved.
 - i74 has no half-reconstructions, so its noise model is borrowed from lung
