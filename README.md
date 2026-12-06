@@ -62,8 +62,8 @@ tractography-refined field, on every recorded run. <b>a–g</b> Three i74 region
 <b>c, d</b> plain tensor at Stage 1's ρ and at the region's best ρ (ρ*), as
 direction colour; <b>e, f</b> per-voxel angle to the refined field;
 <b>g</b> median angle over the (σ, ρ) grid. <b>h</b> ρ curves for all ten
-recorded runs (77–5,000 seeds, MSE and MAE objectives); open markers: the 4ρ
-window exceeds the chunk's half-width. <b>i</b> Median angle at Stage 1's ρ and
+recorded runs (77–5,000 seeds, MSE and MAE objectives); open markers (h, j): the
+4ρ window exceeds the chunk's half-width. <b>i</b> Median angle at Stage 1's ρ and
 at ρ* for each run; open markers: a run with one field update. <b>j</b> The 48³
 chunk split by distance from its centre. Data:
 <a href="results/key_result.json"><code>key_result.json</code></a>. Script:

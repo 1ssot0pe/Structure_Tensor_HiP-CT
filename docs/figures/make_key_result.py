@@ -32,6 +32,7 @@ import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt                          # noqa: E402
+import matplotlib.patheffects as pe                       # noqa: E402
 import nibabel as nib                                    # noqa: E402
 import numpy as np                                       # noqa: E402
 from matplotlib.lines import Line2D                      # noqa: E402
@@ -44,8 +45,8 @@ sys.path.insert(0, ROOT)
 sys.path.insert(0, HERE)
 from core.reconstruction import tissue_mask             # noqa: E402
 from core.tensor import tensor_field                    # noqa: E402
-from figstyle import (BLACK, BLUE, GREY, LABEL, MM, PURPLE, SHADE,  # noqa: E402
-                      SMALL, VERMILION, apply, panel_label)
+from figstyle import (BLACK, BLUE, GREY, LABEL, MM, PANEL, PURPLE,  # noqa: E402
+                      SMALL, VERMILION, apply)
 
 RES = os.path.join(ROOT, "results")
 CACHE = os.path.join(RES, "key_result.json")
@@ -157,9 +158,9 @@ def logx(ax, ticks, lo, hi):
     ax.set_xlim(lo, hi)
 
 
-def inset(ax, text):
-    """Small white-on-black value tag, bottom right of an image."""
-    ax.text(0.96, 0.04, text, transform=ax.transAxes, ha="right", va="bottom",
+def inset(ax, text, x=0.5, ha="center"):
+    """Small white-on-black value tag along the bottom of an image."""
+    ax.text(x, 0.04, text, transform=ax.transAxes, ha=ha, va="bottom",
             fontsize=SMALL, color="white",
             bbox=dict(fc="black", alpha=0.6, lw=0, pad=1.2))
 
@@ -177,13 +178,22 @@ def main(recompute=False):
 
     W, H = 190, 150
     fig = plt.figure(figsize=(W * MM, H * MM))
-    x0, w, gap = 0.09, 0.104, 0.0085
+    # One grid for the whole figure: seven map columns on top; h, i and j
+    # below share its outer edges and one y axis.
+    x0, w, gap, gx = 0.09, 0.108, 0.0085, 0.045      # gx: room for g's sigma axis
     h = w * W / H
-    y_top = 0.935
+    vgap = 0.02
+    y_top = 0.93
+
+    def col(ci):
+        return x0 + ci * (w + gap) + (gx if ci == 6 else 0)
+
+    right = col(6) + w
     cmap = plt.get_cmap("magma").copy()
     norm = plt.Normalize(0, 60)
     titles = ["Image", "Refined field", "Stage 1 scale", r"Best scale, $\rho$*",
               "Error, Stage 1", r"Error, $\rho$*", r"Error over ($\sigma$, $\rho$)"]
+    LETTER_X = 0.025                                   # left column of letters
 
     for ri, run in enumerate(MAP_ROWS):
         rec = R[run]
@@ -193,9 +203,13 @@ def main(recompute=False):
         e1 = tensor_field(img, SIGMA, RHO_STAGE1, invariants=False)["e3"]
         es = tensor_field(img, SIGMA, rs, invariants=False)["e3"]
         lo, hi = np.percentile(img[m], [1, 99])
-        y = y_top - h - ri * (h + 0.02)
+        y = y_top - h - ri * (h + vgap)
+        fig.text(col(0) - 0.012, y + h / 2,
+                 f"{n}³, centre {rec_centre(run)}\n{rec['seeds']:,} seeds",
+                 rotation=90, ha="right", va="center", multialignment="center",
+                 fontsize=LABEL, linespacing=1.3)
         for ci in range(7):
-            ax = fig.add_axes([x0 + ci * (w + gap) + (0.03 if ci == 6 else 0), y, w, h])
+            ax = fig.add_axes([col(ci), y, w, h])
             if ci < 6:
                 ax.set_xticks([]); ax.set_yticks([])
                 for s in ax.spines.values():
@@ -204,22 +218,18 @@ def main(recompute=False):
                 ax.imshow(img[k], cmap="gray", vmin=lo, vmax=hi, interpolation="nearest")
                 um = 200 if n == 48 else 100
                 bar = um / VOXEL_UM
-                ax.plot([n * 0.06, n * 0.06 + bar], [n * 0.93] * 2, color="white",
-                        lw=1.3, solid_capstyle="butt")
-                ax.annotate(f"{um} µm", (n * 0.06 + bar / 2, n * 0.93), xytext=(0, 1.5),
-                            textcoords="offset points", color="white", ha="center",
-                            va="bottom", fontsize=SMALL)
-                ax.text(-0.07, 0.5, f"{n}³, centre {rec_centre(run)}\n"
-                        f"{rec['seeds']:,} seeds", transform=ax.transAxes,
-                        rotation=90, ha="right", va="center", fontsize=LABEL,
-                        linespacing=1.25)
+                ax.plot([n * 0.06, n * 0.06 + bar], [n * 0.79] * 2, color="white",
+                        lw=1.3, solid_capstyle="butt",
+                        path_effects=[pe.Stroke(linewidth=2.2, foreground="black",
+                                                alpha=0.6), pe.Normal()])
+                inset(ax, f"{um} µm", x=0.04, ha="left")
             elif ci in (1, 2, 3):
                 f = {1: ref, 2: e1, 3: es}[ci]
                 ax.imshow(dec(f, m, k), interpolation="nearest")
                 if ci == 2:
-                    inset(ax, rf"$\rho$ {RHO_STAGE1:.2f}")
+                    inset(ax, rf"$\rho$ = {RHO_STAGE1:.2f}")
                 if ci == 3:
-                    inset(ax, rf"$\rho$* {rs:.2f}")
+                    inset(ax, rf"$\rho$* = {rs:.2f}")
             elif ci in (4, 5):
                 e = angle(e1 if ci == 4 else es, ref)[k]
                 ax.imshow(np.where(m[k], e, np.nan), cmap=cmap, norm=norm,
@@ -240,7 +250,7 @@ def main(recompute=False):
                 ax.plot(RHO_STAGE1, SIGMA, "o", ms=3.5, mfc="none", mec="white", mew=0.8)
                 ax.plot(rs, SIGMA, "*", ms=6, mfc="white", mec="black", mew=0.4)
                 if ri == 1:
-                    ax.set_ylabel(r"$\sigma$ (voxels)", labelpad=1)
+                    ax.set_ylabel(r"$\sigma$ (voxels)", labelpad=1.5)
                 if ri == len(MAP_ROWS) - 1:
                     ax.set_xlabel(r"$\rho$ (voxels)", labelpad=1.5)
                 else:
@@ -249,47 +259,68 @@ def main(recompute=False):
                 ax.add_patch(Circle(((n - 1) / 2, (n - 1) / 2), BALL, fill=False,
                                     ec="white", lw=0.6, ls=(0, (2, 2))))
             if ri == 0:
-                ax.set_title(titles[ci], fontsize=LABEL, loc="left", pad=3)
-                panel_label(ax, "abcdefg"[ci], x=-0.02, y=1.16)
+                ax.set_title(titles[ci], fontsize=LABEL, loc="center", pad=3)
+                b = ax.get_position()
+                lx = LETTER_X if ci == 0 else b.x0 - (0.03 if ci == 6 else 0)
+                fig.text(lx, b.y1 + 0.035, "abcdefg"[ci], fontsize=PANEL,
+                         fontweight="bold", ha="left", va="bottom")
 
-    # keys under the maps
-    yk = y_top - 3 * h - 2 * 0.02 - 0.06
-    cax = fig.add_axes([x0 + 4 * (w + gap), yk, 3 * w + 2 * gap + 0.03, 0.009])
+    # ---- keys under the maps: direction/circle/markers under a-d, colour under e-f
+    y_maps = y_top - 3 * h - 2 * vgap
+    yk = y_maps - 0.05
+    cax = fig.add_axes([col(4), yk, col(5) + w - col(4), 0.009])   # under e-f; g clear
     cb = fig.colorbar(plt.cm.ScalarMappable(norm=norm, cmap=cmap), cax=cax,
                       orientation="horizontal", extend="max", ticks=[0, 20, 40, 60])
     cb.outline.set_linewidth(0.4)
     cb.ax.tick_params(size=2, width=0.4)
     cb.set_label("Error: angle to the refined field (°)", fontsize=LABEL, labelpad=2)
-    fig.text(x0, yk + 0.005,
+    fig.text((col(0) + col(3) + w) / 2, yk + 0.002,
              "b–d: fibre direction, R = |x|, G = |y|, B = |z|.  "
              f"Dashed circle: $r$ = {BALL} voxels.\n"
-             r"g: $\circ$ Stage 1 scale,  $\star$ best scale ($\sigma$ 1.00, $\rho$*).",
-             fontsize=SMALL, va="center", linespacing=1.6)
+             r"g: $\circ$ Stage 1 scale,  $\star$ best scale ($\sigma$ = 1.00, $\rho$*).",
+             fontsize=SMALL, ha="center", va="center", multialignment="center",
+             linespacing=1.6)
 
-    # ---- every run ----------------------------------------------------------
-    yb, hb = 0.075, 0.27
+    # ---- every run: h, i, j share the grid's outer edges and one y axis --------
+    yb, hb, wb, wi = 0.075, 0.27, 0.28, 0.13
+    YMAX, YT = 76, [0, 20, 40, 60]
+    ah = fig.add_axes([x0, yb, wb, hb])
+    aj = fig.add_axes([right - wb, yb, wb, hb])
+    ai = fig.add_axes([(x0 + wb + right - wb) / 2 - wi / 2 + 0.01, yb, wi, hb])
+    for ax, ch in ((ah, "h"), (ai, "i"), (aj, "j")):
+        b = ax.get_position()
+        fig.text(LETTER_X if ch == "h" else b.x0 - 0.06, b.y1 + 0.012, ch,
+                 fontsize=PANEL, fontweight="bold", ha="left", va="bottom")
+        ax.set_ylim(0, YMAX); ax.set_yticks(YT)
+        ax.set_ylabel("Median error (°)")
+
+    def stage1_line(ax):
+        ax.axvline(RHO_STAGE1, color=GREY, lw=0.6, ls=(0, (3, 2)), zorder=1)
+        ax.text(RHO_STAGE1 * 0.94, 1, "Stage 1", fontsize=SMALL, ha="right",
+                va="bottom")
+
+    def curve(ax, c, col, n, ls="-"):
+        """Line, filled markers where the 4-rho window fits the chunk, open beyond."""
+        c = np.asarray(c)
+        inside = rhos <= (n / 2) / 4
+        ax.plot(rhos, c, color=col, ls=ls, lw=0.9)
+        ax.plot(rhos[inside], c[inside], "o", ms=1.8, color=col)
+        ax.plot(rhos[~inside], c[~inside], "o", ms=1.8, mfc="white", mec=col, mew=0.5)
+        j = int(np.argmin(c))
+        ax.plot(rhos[j], c[j], "v", ms=3.5, color=col, mec="white", mew=0.3, zorder=5)
+        return j
 
     # h: rho curves
-    ax = fig.add_axes([0.09, yb, 0.27, hb]); panel_label(ax, "h", x=-0.14, y=1.02)
+    ax = ah
     s48 = [R[f"seed_{s}"]["curve"] for s in (1000, 2000, 3000, 4000, 5000)]
     ax.fill_between(rhos, np.min(s48, 0), np.max(s48, 0), color=BLACK, alpha=0.15, lw=0)
-    ax.axvline(RHO_STAGE1, color=GREY, lw=0.6, ls=(0, (3, 2)))
-    ax.text(RHO_STAGE1 * 0.94, 1, "Stage 1", fontsize=SMALL, ha="right", va="bottom")
+    stage1_line(ax)
     for run in ("seed_5000", "seed_5000_mae", "acc_r12", "acc_r12_mae",
                 "c450_mse", "c450_mae"):
         rec = R[run]
-        col = REGIONS[rec["region"]][0]
-        c = np.array(rec["curve"])
-        inside = rhos <= (rec["n"] / 2) / 4
-        ax.plot(rhos, c, color=col, ls=line_style(rec), lw=0.9)
-        ax.plot(rhos[inside], c[inside], "o", ms=1.8, color=col)
-        ax.plot(rhos[~inside], c[~inside], "o", ms=1.8, mfc="white", mec=col, mew=0.5)
-        j = star[run]
-        ax.plot(rhos[j], c[j], "v", ms=3.5, color=col, mec="white", mew=0.3, zorder=5)
+        curve(ax, rec["curve"], REGIONS[rec["region"]][0], rec["n"], line_style(rec))
     logx(ax, [1, 2, 4, 8], 0.65, 8.8)
-    ax.set_ylim(0, 72); ax.set_yticks([0, 20, 40, 60])
     ax.set_xlabel(r"Integration scale $\rho$ (voxels)")
-    ax.set_ylabel("Median error (°)")
     hl = [Line2D([], [], color=c, lw=0.9, label=l) for c, l in REGIONS.values()]
     hl += [Patch(fc=BLACK, alpha=0.15, lw=0, label="1,000–5,000 seeds"),
            Line2D([], [], color="k", lw=0.9, label="MSE"),
@@ -301,47 +332,41 @@ def main(recompute=False):
               handlelength=1.6, columnspacing=1.0, borderaxespad=0)
 
     # i: Stage 1 against rho*, every run
-    ax = fig.add_axes([0.445, yb, 0.2, hb]); panel_label(ax, "i", x=-0.18, y=1.02)
+    ax = ai
     for run, rec in R.items():
-        col = REGIONS[rec["region"]][0]
+        col_ = REGIONS[rec["region"]][0]
         weak = rec["updates"] <= 1
-        ax.plot([0, 1], [rec["stage1"], rec["curve"][star[run]]], color=col,
+        ax.plot([0, 1], [rec["stage1"], rec["curve"][star[run]]], color=col_,
                 ls=line_style(rec), lw=0.8, marker="o", ms=2.5,
-                mfc="white" if weak else col, mec=col, mew=0.6)
-    # rho* per region, keyed by a short line in the region's colour
-    for yi, (region, (col, _lab)) in enumerate(REGIONS.items()):
-        keys = [k for k, v in R.items() if v["region"] == region]
-        vals = sorted({rhos[star[k]] for k in keys})
-        yt = 37 - 3.2 * yi
-        ax.plot([1.12, 1.27], [yt, yt], color=col, lw=0.9, clip_on=False)
-        ax.text(1.32, yt, r"$\rho$* " + ", ".join(f"{v:.2f}" for v in vals),
-                fontsize=SMALL, va="center")
+                mfc="white" if weak else col_, mec=col_, mew=0.6)
+    hi_ = []
+    for region, (col_, _lab) in REGIONS.items():
+        vals = sorted({rhos[star[k]] for k, v in R.items() if v["region"] == region})
+        hi_.append(Line2D([], [], color=col_, lw=0.9,
+                          label=r"$\rho$* " + ", ".join(f"{v:.2f}" for v in vals)))
+    ax.legend(handles=hi_, loc="upper center", handlelength=1.4, labelspacing=0.2,
+              borderaxespad=0)
     ax.set_xticks([0, 1])
     ax.set_xticklabels(["Stage 1\nscale", "Best\nscale"], fontsize=SMALL)
-    ax.set_xlim(-0.25, 1.9); ax.set_ylim(0, 40); ax.set_yticks([0, 10, 20, 30, 40])
+    ax.set_xlim(-0.3, 1.3)
     ax.spines["bottom"].set_bounds(0, 1)
-    ax.set_ylabel("Median error (°)")
 
     # j: 48^3 chunk by distance from its centre
-    ax = fig.add_axes([0.745, yb, 0.235, hb]); panel_label(ax, "j", x=-0.17, y=1.02)
+    ax = aj
     rec = R["seed_5000"]
-    ax.axvspan(6, 8.8, color=SHADE, lw=0)
-    for key, col, lab in (("curve", BLACK, "all tissue"),
-                          ("outer", BLUE, rf"$r$ ≥ {BALL} ({rec['outer_frac']:.0%})"),
-                          ("inner", PURPLE, rf"$r$ < {BALL} ({1 - rec['outer_frac']:.0%})")):
-        c = np.array(rec[key])
-        j = int(np.argmin(c))
-        edge = j == len(c) - 1
+    stage1_line(ax)
+    for key, col_, lab in (("curve", BLACK, "all tissue"),
+                           ("outer", BLUE, rf"$r$ ≥ {BALL} ({rec['outer_frac']:.0%})"),
+                           ("inner", PURPLE, rf"$r$ < {BALL} ({1 - rec['outer_frac']:.0%})")):
+        j = curve(ax, rec[key], col_, rec["n"])
+        edge = j == len(rhos) - 1
         lab += r",  $\rho$* " + ("at grid edge" if edge else f"{rhos[j]:.2f}")
-        ax.plot(rhos, c, color=col, lw=0.9, marker="o", ms=1.8, label=lab)
-        ax.plot(rhos[j], c[j], "v", ms=3.5, color=col, mec="white", mew=0.3, zorder=5)
-    ax.axvline(RHO_STAGE1, color=GREY, lw=0.6, ls=(0, (3, 2)))
+        ax.plot([], [], color=col_, lw=0.9, marker="o", ms=1.8, label=lab)
     logx(ax, [1, 2, 4, 8], 0.65, 8.8)
-    ax.set_ylim(0, 72); ax.set_yticks([0, 20, 40, 60])
     ax.set_xlabel(r"Integration scale $\rho$ (voxels)")
-    ax.set_ylabel("Median error (°)")
-    ax.legend(title=f"48³ chunk, distance $r$ from centre", loc="upper right",
-              handlelength=1.4, borderaxespad=0, labelspacing=0.2)
+    lg = ax.legend(title="48³ chunk, distance $r$ from centre", loc="upper right",
+                   handlelength=1.4, borderaxespad=0, labelspacing=0.2)
+    lg._legend_box.align = "left"
 
     fig.savefig(f"{OUT}.png", dpi=600)
     fig.savefig(f"{OUT}.pdf")
