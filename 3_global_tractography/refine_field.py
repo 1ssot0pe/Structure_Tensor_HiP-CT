@@ -150,12 +150,15 @@ class _Prob:
     """Minimal `descend`-compatible problem over (log L, log theta, log alpha).
 
     `gradient_optimise.Problem` is built around tracking; this objective needs
-    none, so rather than thread a bypass through it the three methods `descend`
+    none, so rather than thread a bypass through it the methods `descend`
     actually calls are provided directly.
     """
 
     def __init__(self, obj, progress=None):
         self.obj, self.n_eval, self.progress = obj, 0, progress
+
+    def bound(self, u):
+        return u                             # `f` and `main` cap alpha
 
     def f(self, u):
         L, th, al = np.exp(u)

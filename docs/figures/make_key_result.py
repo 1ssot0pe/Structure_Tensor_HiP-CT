@@ -43,8 +43,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, ROOT)
 sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.join(ROOT, "1_sigma_rho_selection"))
 from core.reconstruction import tissue_mask             # noqa: E402
 from core.tensor import tensor_field                    # noqa: E402
+from select_scales import select_scales                 # noqa: E402
 from figstyle import (BLACK, BLUE, GREY, LABEL, MM, PANEL, PURPLE,  # noqa: E402
                       SMALL, VERMILION, apply)
 
@@ -53,10 +55,9 @@ CACHE = os.path.join(RES, "key_result.json")
 OUT = os.path.join(HERE, "key_result")
 
 SIGMA = 1.0
-RHO_STAGE1 = 2 ** 0.5                       # Stage 1's pick on every chunk here
 RHOS = list(np.exp(np.linspace(np.log(0.7071), np.log(8.0), 14)))   # recorded grid
 SIGMAS = [0.5 * 2 ** (k / 3) for k in range(7)]                     # 0.5 ... 2
-BALL = 16                                   # 48^3: radius of the near-uniform core
+BALL = 16       # 48^3: radius of the core that Stage 2 painted with HOST directions
 VOXEL_UM = 20.0
 
 REGIONS = {                                  # (colour, label)
@@ -114,11 +115,13 @@ def compute():
             if img.shape[0] == 48:
                 inner.append(float(np.median(e[m & (r < BALL)])))
                 outer.append(float(np.median(e[m & (r >= BALL)])))
-        e1 = angle(tensor_field(img, SIGMA, RHO_STAGE1, invariants=False)["e3"], ref)
+        rho1 = select_scales(img, verbose=False)["rho_global"]      # Stage 1's pick
+        e1 = angle(tensor_field(img, SIGMA, rho1, invariants=False)["e3"], ref)
         rec = dict(region=region, objective=obj, n=int(img.shape[0]),
                    seeds=int(meta["n_seeds"]),
                    updates=int(meta["runs"]["vec1"].get("field_updates", 0)),
-                   curve=curve, stage1=float(np.median(e1[m])))
+                   curve=curve, rho_stage1=float(rho1),
+                   stage1=float(np.median(e1[m])))
         if inner:
             rec.update(inner=inner, outer=outer,
                        outer_frac=float((m & (r >= BALL)).sum() / m.sum()),
@@ -130,7 +133,7 @@ def compute():
         out["runs"][run] = rec
         j = int(np.argmin(curve))
         print(f"  {run:14s} rho*={RHOS[j]:.2f} {curve[j]:.1f} deg, "
-              f"stage1 {rec['stage1']:.1f} deg")
+              f"stage1 rho={rho1:.2f} {rec['stage1']:.1f} deg")
     ref = json.load(open(os.path.join(RES, "seed_rho_curves.json")))["res"]["5000"]["median"]
     got = out["runs"]["seed_5000"]["curve"]
     assert max(abs(a - b) for a, b in zip(got, ref)) < 0.01, "does not reproduce Fig. 2"
@@ -183,7 +186,7 @@ def main(recompute=False):
     x0, w, gap, gx = 0.09, 0.108, 0.0085, 0.045      # gx: room for g's sigma axis
     h = w * W / H
     vgap = 0.02
-    y_top = 0.93
+    y_top = 0.95
 
     def col(ci):
         return x0 + ci * (w + gap) + (gx if ci == 6 else 0)
@@ -193,14 +196,14 @@ def main(recompute=False):
     norm = plt.Normalize(0, 60)
     titles = ["Image", "Refined field", "Stage 1 scale", r"Best scale, $\rho$*",
               "Error, Stage 1", r"Error, $\rho$*", r"Error over ($\sigma$, $\rho$)"]
-    LETTER_X = 0.025                                   # left column of letters
 
     for ri, run in enumerate(MAP_ROWS):
         rec = R[run]
         img, ref, m, _ = load_run(run)
         n, k = img.shape[0], img.shape[0] // 2
         rs = rhos[star[run]]
-        e1 = tensor_field(img, SIGMA, RHO_STAGE1, invariants=False)["e3"]
+        rho1 = rec["rho_stage1"]
+        e1 = tensor_field(img, SIGMA, rho1, invariants=False)["e3"]
         es = tensor_field(img, SIGMA, rs, invariants=False)["e3"]
         lo, hi = np.percentile(img[m], [1, 99])
         y = y_top - h - ri * (h + vgap)
@@ -227,7 +230,7 @@ def main(recompute=False):
                 f = {1: ref, 2: e1, 3: es}[ci]
                 ax.imshow(dec(f, m, k), interpolation="nearest")
                 if ci == 2:
-                    inset(ax, rf"$\rho$ = {RHO_STAGE1:.2f}")
+                    inset(ax, rf"$\rho$ = {rho1:.2f}")
                 if ci == 3:
                     inset(ax, rf"$\rho$* = {rs:.2f}")
             elif ci in (4, 5):
@@ -247,7 +250,7 @@ def main(recompute=False):
                 ax.yaxis.set_minor_locator(NullLocator())
                 ax.set_xticklabels(["1", "2", "4", "8"])
                 ax.set_yticklabels(["0.5", "1", "2"])
-                ax.plot(RHO_STAGE1, SIGMA, "o", ms=3.5, mfc="none", mec="white", mew=0.8)
+                ax.plot(rho1, SIGMA, "o", ms=3.5, mfc="none", mec="white", mew=0.8)
                 ax.plot(rs, SIGMA, "*", ms=6, mfc="white", mec="black", mew=0.4)
                 if ri == 1:
                     ax.set_ylabel(r"$\sigma$ (voxels)", labelpad=1.5)
@@ -261,9 +264,10 @@ def main(recompute=False):
             if ri == 0:
                 ax.set_title(titles[ci], fontsize=LABEL, loc="center", pad=3)
                 b = ax.get_position()
-                lx = LETTER_X if ci == 0 else b.x0 - (0.03 if ci == 6 else 0)
-                fig.text(lx, b.y1 + 0.035, "abcdefg"[ci], fontsize=PANEL,
-                         fontweight="bold", ha="left", va="bottom")
+                # on the title line, at the panel's own left edge
+                fig.text(b.x0 - (0.03 if ci == 6 else 0), b.y1 + 3 / 72 / (H * MM),
+                         "abcdefg"[ci], fontsize=PANEL, fontweight="bold",
+                         ha="left", va="baseline")
 
     # ---- keys under the maps: direction/circle/markers under a-d, colour under e-f
     y_maps = y_top - 3 * h - 2 * vgap
@@ -289,15 +293,16 @@ def main(recompute=False):
     ai = fig.add_axes([(x0 + wb + right - wb) / 2 - wi / 2 + 0.01, yb, wi, hb])
     for ax, ch in ((ah, "h"), (ai, "i"), (aj, "j")):
         b = ax.get_position()
-        fig.text(LETTER_X if ch == "h" else b.x0 - 0.06, b.y1 + 0.012, ch,
+        fig.text(b.x0 - 0.06, b.y1 + 0.012, ch,
                  fontsize=PANEL, fontweight="bold", ha="left", va="bottom")
         ax.set_ylim(0, YMAX); ax.set_yticks(YT)
         ax.set_ylabel("Median error (°)")
 
-    def stage1_line(ax):
-        ax.axvline(RHO_STAGE1, color=GREY, lw=0.6, ls=(0, (3, 2)), zorder=1)
-        ax.text(RHO_STAGE1 * 0.94, 1, "Stage 1", fontsize=SMALL, ha="right",
-                va="bottom")
+    def stage1_line(ax, rho1, colour=GREY, label=True):
+        """Dashed line at Stage 1's rho, stopping below the legend."""
+        ax.plot([rho1] * 2, [0, 50], color=colour, lw=0.6, ls=(0, (3, 2)), zorder=1)
+        if label:
+            ax.text(rho1 * 0.94, 1, "Stage 1", fontsize=SMALL, ha="right", va="bottom")
 
     def curve(ax, c, col, n, ls="-"):
         """Line, filled markers where the 4-rho window fits the chunk, open beyond."""
@@ -314,7 +319,8 @@ def main(recompute=False):
     ax = ah
     s48 = [R[f"seed_{s}"]["curve"] for s in (1000, 2000, 3000, 4000, 5000)]
     ax.fill_between(rhos, np.min(s48, 0), np.max(s48, 0), color=BLACK, alpha=0.15, lw=0)
-    stage1_line(ax)
+    stage1_line(ax, R["seed_5000"]["rho_stage1"])
+    stage1_line(ax, R["c450_mse"]["rho_stage1"], VERMILION, label=False)
     for run in ("seed_5000", "seed_5000_mae", "acc_r12", "acc_r12_mae",
                 "c450_mse", "c450_mae"):
         rec = R[run]
@@ -354,7 +360,7 @@ def main(recompute=False):
     # j: 48^3 chunk by distance from its centre
     ax = aj
     rec = R["seed_5000"]
-    stage1_line(ax)
+    stage1_line(ax, rec["rho_stage1"])
     for key, col_, lab in (("curve", BLACK, "all tissue"),
                            ("outer", BLUE, rf"$r$ ≥ {BALL} ({rec['outer_frac']:.0%})"),
                            ("inner", PURPLE, rf"$r$ < {BALL} ({1 - rec['outer_frac']:.0%})")):

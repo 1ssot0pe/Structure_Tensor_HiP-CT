@@ -20,6 +20,7 @@ tensor's principal direction `e3`.
 | `sigma_rho_match.py` | Sweeps an n × n log-spaced (σ, ρ) grid. At each point it computes a plain tensor field and its angular error against the refined field (median, mean, p95 over tissue). Also writes `refined_vec1.nii.gz` and `best_simple_e3.nii.gz` for side-by-side viewing. |
 | `coarse_to_fine.py` | Zooms instead of refining everywhere: sweep coarsely, rebuild the grid around the best cell, repeat. k levels reach the spacing of an n^k grid for k·n² evaluations. It checks its own assumption (one interior minimum along ρ) and reports a best cell on the grid edge as extrapolation, not as an optimum. |
 | `rho_sweep.py` | Sweeps one scale (ρ by default) at a fixed value of the other, for several Stage 3 runs at once, scoring each point exactly as `sigma_rho_match.py` does. Produces the curves behind the headline result. Runs on the same chunk share one volume load and one Stage 2 pass. `--check` compares the output with a recorded JSON and exits non-zero if any value differs by more than `--tol` (0.01°). |
+| `phantom_validation.py` | Runs Stage 3's refinement on 27 phantoms with known directions and asks whether ρ\* is also the ρ that best matches the truth. `--cone both` refines by looking both ways along the fibre. Needs no data and no dipy. |
 
 **Search range.** The range comes from Stage 1's per-block picks (min to max of
 `sigma_map` / `rho_map`), not from a guess. If there are too few certified
@@ -86,13 +87,41 @@ What this supports, and what it does not:
 - **Not yet consistent across regions.** On 24³ chunks the minimum sits between
   1.8 and 3.1. A single global ρ would need several regions sampled and
   combined.
-- **Larger than Stage 1's pick.** Stage 1 chose ρ = 1.41 on this chunk. The
-  refined field prefers a wider integration scale.
+- **Larger than Stage 1's pick, but partly by construction.** Stage 1 chose
+  ρ = 1.41 at centre 384 and 2.45 at centre 450, the only two values its ρ grid
+  allows. On phantoms ρ\* is wider than the start whether or not that is better.
 - **Precise only to the grid.** ρ\* is a point on a 14-step log grid from 0.71
   to 8, so it is located to within one step (~20%). At ρ = 3.79, σ from 0.9 to
   1.1 changes the median error by only 0.2°.
 - **About 20° remains.** No single (σ, ρ) reproduces the refined field closely,
-  which is itself a finding: Stage 3 produces a field a plain tensor cannot.
+  so Stage 3 produces a field a plain tensor cannot. On phantoms that difference
+  is mostly error, not added accuracy.
+
+## Phantom test: is ρ\* the right scale?
+
+<img src="../docs/figures/phantom_validation.png" width="100%" alt="rho* against the true best rho on phantoms, and the error to the true direction before and after refinement">
+
+27 phantoms (fibre spacing 4, 6 or 8 voxels; three degrees of bending; three noise
+levels), each started from ρ = 1.41 and 2.45: 54 runs per method, 250 seeds.
+
+| | Ahead only (recorded method) | Both ways (`--cone both`) |
+|---|---|---|
+| Spearman correlation, ρ\* with true best ρ | −0.15 | −0.13 |
+| Runs with ρ\* within one grid step of the true best ρ | 21 of 54 | 24 of 54 |
+| Runs with ρ\* wider than the starting ρ | 51 of 54 | 53 of 54 |
+| Field closer to the truth after refinement / further away | 5 / 47 | 31 / 21 |
+| Median error to the truth (start 10.5°, best plain tensor 7.0°) | 21.1° | 9.7° |
+| Mean extra error from using ρ\* instead of the true best ρ | 2.7° | 2.1° |
+
+- **ρ\* is not a measurement of the best scale.** A fixed ρ = 3.15 costs 0.7° on
+  average on the same phantoms, less than using ρ\*.
+- **Why looking ahead fails.** A voxel's direction has no sign, so "ahead" is
+  arbitrary. Each update copies directions along the fibre, and on a bent fibre
+  that error builds up. Looking both ways gives a lower error in 52 of 54 runs.
+- **Seed count is not the cause.** Six runs with 1,000 seeds (271 in one, where
+  few voxels qualified) show the same pattern.
+- **Limits.** One fibre direction per voxel, no Stage 2, one random phantom per
+  setting.
 
 The ρ curves behind this table were first run as one-off commands.
 `rho_sweep.py` is the script form: its ρ and σ grids match the recorded ones

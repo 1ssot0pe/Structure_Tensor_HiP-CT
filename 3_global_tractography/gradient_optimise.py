@@ -115,6 +115,14 @@ class Problem:
         return self.dense if self.field_op is None else self.field_op(
             float(L), float(theta), float(alpha))
 
+    def bound(self, u):
+        """u with alpha capped at 1 in "relax" mode, where it is a fraction of
+        the turn. The descent works in log space, which only keeps it positive."""
+        if self.turn == "relax" and u[2] > 0.0:
+            u = u.copy()
+            u[2] = 0.0
+        return u
+
     def track(self, L, theta, alpha):
         return ST.track_soft(self.vol, self.field_at(L, theta, alpha),
                              self.seeds, self.sdirs,
@@ -126,7 +134,7 @@ class Problem:
 
     def f(self, u):
         """Loss at u = (log L, log theta, log alpha), by the chosen objective."""
-        L, th, al = np.exp(u)
+        L, th, al = np.exp(self.bound(u))
         pos, dirs, w = self.track(L, th, al)
         self.n_eval += 1
         # A tracking pass at 5000 seeds costs ~55 s, and an iteration is 8-12 of
@@ -263,7 +271,7 @@ def descend(prob, L0=4.0, theta0=0.30, alpha0=0.15, max_iters=MAX_ITERS,
         # Backtracking: halve until the move actually helps.
         acc, lr_try = False, lr
         while lr_try >= LR_MIN:
-            u_try = u - lr_try * step
+            u_try = prob.bound(u - lr_try * step)
             f_try = prob.f(u_try)
             if f_try < f_here - TOL:
                 u, f0, acc = u_try, f_try, True

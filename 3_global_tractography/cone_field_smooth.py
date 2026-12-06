@@ -71,7 +71,7 @@ RINGS = 2                # tilt rings used to sample the cone
 
 
 def smooth_directions(v1, v2, x, v, L, theta, alpha, n=N_SAMPLE, rings=RINGS,
-                      clamp_to_theta=False):
+                      clamp_to_theta=False, both=False):
     """One cone-relaxation of the directions `v` at positions `x`.
 
     v1, v2 : (6, Z, Y, X) DYADIC fields to read the neighbourhood from
@@ -100,6 +100,14 @@ def smooth_directions(v1, v2, x, v, L, theta, alpha, n=N_SAMPLE, rings=RINGS,
     and is large exactly where the field disagrees with its neighbourhood --
     which is what smoothing is supposed to mean. theta still selects WHICH
     neighbours are averaged, which is its real job here.
+
+    both=True samples the cone ahead of the voxel AND the mirrored cone behind
+    it. A walker has a heading, so the tracker rightly looks forward only; a
+    voxel's direction has no sign, so for the field "forward" is arbitrary. On a
+    curved fibre the forward-only average pulls each voxel toward the direction
+    further along, and repeated updates carry the field off the truth (see
+    4_optimising_parameters/phantom_validation.py). The default stays
+    forward-only because every recorded i74 run used it.
     """
     if not len(x):
         return v.copy()
@@ -111,6 +119,8 @@ def smooth_directions(v1, v2, x, v, L, theta, alpha, n=N_SAMPLE, rings=RINGS,
         dirs = DT._unit(wv[None, :, None] * vs[:, None, :]
                         + wa[None, :, None] * a[:, None, :]
                         + wb[None, :, None] * b[:, None, :], axis=2)
+        if both:
+            dirs = np.concatenate([dirs, -dirs], axis=1)
         m = DT._mean_director(v1, v2, xs, dirs, float(L), int(n), vs, True)
         out[i:i + CHUNK] = DT._slerp(
             vs, m, float(alpha),
@@ -119,7 +129,7 @@ def smooth_directions(v1, v2, x, v, L, theta, alpha, n=N_SAMPLE, rings=RINGS,
 
 
 def smooth_field(dense, L, theta, alpha, n=N_SAMPLE, rings=RINGS,
-                 second=True, clamp_to_theta=False):
+                 second=True, clamp_to_theta=False, both=False):
     """A cone-relaxed COPY of `dense`. The input is never modified.
 
     Returns a new DenseField whose `vec1` (and `vec2`, if `second`) have each
@@ -139,7 +149,7 @@ def smooth_field(dense, L, theta, alpha, n=N_SAMPLE, rings=RINGS,
                     idx[:, 2].astype(int))
         v = np.asarray(dense.vec1, float)[:, z, y, xg].T
         nv = smooth_directions(T1, T2, idx, v, L, theta, alpha, n, rings,
-                               clamp_to_theta=clamp_to_theta)
+                               clamp_to_theta=clamp_to_theta, both=both)
         out.vec1[:, z, y, xg] = nv.T.astype(out.vec1.dtype)
 
     if second and getattr(dense, "n_multi", 0):
@@ -153,13 +163,13 @@ def smooth_field(dense, L, theta, alpha, n=N_SAMPLE, rings=RINGS,
             # second direction is pulled toward other second directions rather
             # than collapsing onto the dominant one.
             nv = smooth_directions(T1, T2, idx2, v, L, theta, alpha, n,
-                                   rings, clamp_to_theta=clamp_to_theta)
+                                   rings, clamp_to_theta=clamp_to_theta, both=both)
             out.vec2[:, z, y, xg] = nv.T.astype(out.vec2.dtype)
     return out
 
 
 def smooth_array(vec, mask, L, theta, alpha, n=N_SAMPLE, rings=RINGS,
-                 clamp_to_theta=False):
+                 clamp_to_theta=False, both=False):
     """`smooth_field` for a BARE (3, Z, Y, X) direction array.
 
     `descent_loop.field_for_variant` hands the tracker `dense.vec1` directly for
@@ -179,7 +189,7 @@ def smooth_array(vec, mask, L, theta, alpha, n=N_SAMPLE, rings=RINGS,
                    idx[:, 2].astype(int))
         v = v_in[:, z, y, x].T
         nv = smooth_directions(T1, None, idx, v, L, theta, alpha, n, rings,
-                               clamp_to_theta=clamp_to_theta)
+                               clamp_to_theta=clamp_to_theta, both=both)
         out[:, z, y, x] = nv.T
     return out.astype(np.asarray(vec).dtype)
 

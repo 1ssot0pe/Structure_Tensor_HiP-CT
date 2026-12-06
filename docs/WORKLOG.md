@@ -158,3 +158,20 @@ done, not what was intended.
 - Control unchanged and exact: sweeping against the Stage 2 field returns
   sigma = 1.0000, rho = 1.4142 at 0.000 deg median error, confirming Stage 2's
   field IS the plain tensor at Stage 1's own pick and that the sweep is sound.
+
+## 2026-12-06 — Phantom test of Stage 4's ρ*
+
+- Built `4_optimising_parameters/phantom_validation.py`: Stage 3's refinement on
+  27 phantoms of bent fibres with known directions, from both ρ values Stage 1
+  can return.
+- Added `--cone both` to `descent_loop.py` and `both=` to `cone_field_smooth.py`,
+  to refine by looking both ways along the fibre. The default is still forward.
+- Found that ρ* does not follow the true best ρ with either cone (Spearman −0.15
+  and −0.13, 54 runs each). Withdrew the claim that tractography favours a wider
+  window as evidence about the tissue.
+- Fixed a crash in `gradient_optimise.descend`: in `relax` mode α could step above
+  1, which the tracker rejects. It is now capped at 1.
+- Corrected Figure 2: Stage 1's ρ at centre 450 is 2.45, not 1.41.
+- Traced the uniform core of the 48³ refined field to Stage 2: seven routed patches
+  each assign one HOST direction to every voxel around them. It is not cone
+  averaging, as stated before.

@@ -239,7 +239,7 @@ def sweep(prob, n, verbose=True):
 def run_variant(variant, vol, dense, s, sd, floor, tissue, outdir, origin,
                 L0, theta0, alpha0, max_iters, smooth, sweep_n, tag,
                 voxel_um=VOXEL_SIZE_UM, label="i74", turn="sample",
-                metric="mse", refine_field=False):
+                metric="mse", refine_field=False, cone="forward"):
     """One descent, plus everything written out for it."""
     print("\n" + "-" * 78)
     print(f"  VARIANT: {variant}   (metric={metric}, turn={turn}, alpha is "
@@ -274,9 +274,10 @@ def run_variant(variant, vol, dense, s, sd, floor, tissue, outdir, origin,
             prev = state["field"]
             # `field_for_variant` returns a bare array for "vec1" and the
             # DenseField for "vec1+vec2"; both have to be refinable.
-            nxt = (CFS.smooth_field(prev, Lc, thc, alc)
+            nxt = (CFS.smooth_field(prev, Lc, thc, alc, both=cone == "both")
                    if hasattr(prev, "vec1") else
-                   CFS.smooth_array(prev, oriented, Lc, thc, alc))
+                   CFS.smooth_array(prev, oriented, Lc, thc, alc,
+                                    both=cone == "both"))
             ch = CFS.angular_change(
                 nxt.vec1 if hasattr(nxt, "vec1") else nxt,
                 prev.vec1 if hasattr(prev, "vec1") else prev,
@@ -412,7 +413,7 @@ def run_variant(variant, vol, dense, s, sd, floor, tissue, outdir, origin,
     print(f"      timelog   {paths['timelog']}")
 
     out = dict(variant=variant, turn=turn, metric=metric,
-               refine_field=bool(refine_field),
+               refine_field=bool(refine_field), cone=cone,
                field_updates=int(state["n_updates"]),
                field_moved=state["moved"],
                L=L, theta=th, alpha=al,
@@ -477,7 +478,7 @@ def run_variant(variant, vol, dense, s, sd, floor, tissue, outdir, origin,
 def main(centre=384, radius=24, n_seeds=5000, seeding="fa", L0=4.0,
          theta0=0.15, alpha0=None, max_iters=12, smooth=0.0, sweep_n=0,
          variants=VARIANTS, dataset="i74", turn="sample", metric="mse",
-         refine_field=False, outdir=None):
+         refine_field=False, outdir=None, cone="forward"):
     # alpha's sensible start depends on what it means; see ALPHA0_BY_TURN.
     alpha0 = ALPHA0_BY_TURN[turn] if alpha0 is None else alpha0
     outdir = outdir or os.path.join(_ROOT, "results",
@@ -531,7 +532,8 @@ def main(centre=384, radius=24, n_seeds=5000, seeding="fa", L0=4.0,
         runs[v] = run_variant(v, vol, dense, s, sd, floor, tissue, outdir,
                               origin, L0, theta0, alpha0, max_iters, smooth,
                               sweep_n, tag, label=label, turn=turn,
-                              metric=metric, refine_field=refine_field)
+                              metric=metric, refine_field=refine_field,
+                              cone=cone)
 
     # ---- the comparison ----------------------------------------------------
     print("\n" + "=" * 78)
@@ -614,6 +616,10 @@ if __name__ == "__main__":
     ap.add_argument("--refine-field", action="store_true",
                     help="cone-relax the field after each accepted descent "
                          "iteration and output the accumulated field")
+    ap.add_argument("--cone", choices=("forward", "both"), default="forward",
+                    help="where --refine-field looks: ahead of each voxel "
+                         "(every recorded run) or ahead and behind. The "
+                         "tracker always looks forward")
     ap.add_argument("--metric", choices=("mse", "mae"), default="mse",
                     help="residual the descent minimises. Both are reported "
                          "either way; this picks the one the optimiser sees")
@@ -624,4 +630,4 @@ if __name__ == "__main__":
          smooth=a.smooth, sweep_n=a.sweep_n,
          variants=VARIANTS if a.variant == "both" else (a.variant,),
          dataset=a.dataset, turn=a.turn, metric=a.metric,
-         refine_field=a.refine_field, outdir=a.outdir)
+         refine_field=a.refine_field, outdir=a.outdir, cone=a.cone)

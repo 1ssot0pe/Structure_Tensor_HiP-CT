@@ -18,6 +18,7 @@ MM = 1 / 25.4                                 # inches per mm
 
 BLACK, GREY = "#000000", "#808080"
 BLUE, VERMILION, PURPLE = "#0072B2", "#D55E00", "#CC79A7"   # Wong (2011)
+GREEN = "#009E73"
 SHADE = "#ececec"
 
 

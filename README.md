@@ -50,44 +50,70 @@ Tomography (HiP-CT) of human brain white matter.
    and refine the field.
 4. **Optimisation** ([`4_optimising_parameters`](4_optimising_parameters/)).
    Find the single (σ, ρ) whose plain structure tensor best reproduces the
-   refined field.
+   refined field, and test on phantoms whether that is the right scale.
 
 ## Result
 
 <img src="docs/figures/key_result.png" width="100%" alt="Three rows of i74 maps (image, refined field, plain tensor at Stage 1's rho and at rho*, per-voxel angle for each, and the median angle over sigma and rho), above three plots: rho curves for all ten recorded runs, the error at Stage 1's rho against rho* for each run, and the 48-cubed chunk split by distance from its centre.">
 
-<sub><b>Figure 2.</b> A plain structure tensor at one scale reproduces the
-tractography-refined field, on every recorded run. <b>a–g</b> Three i74 regions
+<sub><b>Figure 2.</b> The plain structure tensor that best matches the
+tractography-refined field, for every recorded run. <b>a–g</b> Three i74 regions
 (20 µm voxels, centre plane): <b>a</b> image; <b>b</b> refined field;
 <b>c, d</b> plain tensor at Stage 1's ρ and at the region's best ρ (ρ*), as
 direction colour; <b>e, f</b> per-voxel angle to the refined field;
 <b>g</b> median angle over the (σ, ρ) grid. <b>h</b> ρ curves for all ten
 recorded runs (77–5,000 seeds, MSE and MAE objectives); open markers (h, j): the
-4ρ window exceeds the chunk's half-width. <b>i</b> Median angle at Stage 1's ρ and
+4ρ window exceeds the chunk's half-width; dashed vertical lines: Stage 1's ρ (grey,
+centre 384; orange, centre 450). <b>i</b> Median angle at Stage 1's ρ and
 at ρ* for each run; open markers: a run with one field update. <b>j</b> The 48³
-chunk split by distance from its centre. Data:
+chunk split by distance from its centre; the dashed circle in b and f marks
+16 voxels. Data:
 <a href="results/key_result.json"><code>key_result.json</code></a>. Script:
 <a href="docs/figures/make_key_result.py"><code>make_key_result.py</code></a>.</sub>
 
-In every run, the refined field is reproduced best by a wider integration
-window than Stage 1 chose (ρ = 1.41). ρ\* lies between 1.80 and 3.79 and lowers
-the median angle by 2–14°. σ = 1.00 is the best derivative scale in all three
-regions (g). On the 48³ chunk the optimum, **σ = 1.00, ρ = 3.79** (median
-20.2°), does not change with seed count or objective. There the refined field is
-nearly uniform within 16 voxels of the centre (b), which favours large ρ; over
-the remaining 84% of tissue, ρ\* is 3.15 (j). Tractography therefore favours a
-wider window than image-only scale selection.
+**On i74**, the plain tensor that best reproduces the refined field uses a wider
+integration window than Stage 1 chose in nine of ten runs; in the tenth the two
+agree to within the ρ grid. ρ\* lies between 1.80 and 3.79, and using it lowers
+the median angle by 0.2–11.5°. σ = 1.00 is the best derivative scale in all three
+regions (g). On the 48³ chunk the optimum, **σ = 1.00, ρ = 3.79** (median 20.2°
+at 5,000 seeds), does not change with seed count or objective.
+
+<img src="docs/figures/phantom_validation.png" width="100%" alt="Four panels: two example phantoms; rho* from the refined field against the true best rho, refining by looking ahead only and by looking both ways, with no correlation in either; and the error to the true direction before refinement, after each kind of refinement, and for the best plain tensor.">
+
+<sub><b>Figure 3.</b> ρ* does not recover the true best scale on phantoms.
+<b>a</b> Two of 27 phantoms of bent fibres with known directions (48³ voxels; noise
+relative to the fibre signal). <b>b, c</b> ρ* against the ρ that best matches the
+true directions, one marker per run; dashed line: equality. The field is refined
+by looking ahead only, as in every i74 run (b), or both ways along the fibre (c).
+Markers that share a grid point are drawn side by side. <b>d</b> Median error to
+the true direction, per run; bars: median of 18 runs. Data:
+<a href="results/phantom_rho.json"><code>phantom_rho.json</code></a>. Script:
+<a href="docs/figures/make_phantom_validation.py"><code>make_phantom_validation.py</code></a>.</sub>
+
+**On phantoms**, where the true directions are known, ρ\* does not follow the true
+best ρ (Spearman −0.15 looking ahead, −0.13 looking both ways; 54 runs each). It is
+almost always wider than the starting ρ, whether or not a wider window is better.
+Looking ahead only, refinement moved the field away from the truth in 47 of 54
+runs. Looking both ways improved 31 and worsened 21, but never beat the best plain
+tensor. **The i74 ρ\* therefore describes the refined field; it is not evidence of
+the best scale for the tissue.** A fixed ρ of 3.15 was, on average, within 0.7° of
+the best plain tensor on these phantoms (at most 3.2°).
 Full results: [4_optimising_parameters](4_optimising_parameters/README.md).
 
 ## Limitations
 
-- Real data has no ground truth. Stages 1–3 are validated on phantoms only.
+- Real data has no ground truth, and on phantoms the Stage 3 field refinement
+  does not recover the best ρ (Figure 3). Those phantoms have one fibre direction
+  per voxel, skip Stage 2 and use 250 seeds.
+- Stage 1 can only return ρ = 1.41 or 2.45 as configured, so a wider ρ\* is
+  partly built in.
 - ρ\* is resolved only to the grid spacing (about 20%), and it varies between
-  regions (1.80–3.79). About 14–22° of error remains at the optimum (4.5° in a
+  regions (1.80–3.79). About 14–21° of error remains at the optimum (4.5° in a
   run with a single field update).
-- Three i74 regions so far. On the 48³ chunk the refined field is nearly
-  uniform around the centre, probably from repeated cone averaging, and it is
-  still changing after six updates.
+- Three i74 regions so far. On the 48³ chunk the field is nearly uniform within
+  16 voxels of the centre, because seven Stage 2 patches each assign one HOST
+  direction to every voxel around them. This favours large ρ; over the remaining
+  84% of tissue, ρ\* is 3.15 (Figure 2j).
 - HOST over-calls crossings on i74, and crossings of three or more fibres are
   not resolved.
 - i74 has no half-reconstructions, so its noise model is borrowed from lung
@@ -129,7 +155,16 @@ python 4_optimising_parameters/rho_sweep.py --runs results/seed_5000 \
     --labels 5000 --out results/rerun.json --check results/seed_rho_curves.json
 ```
 
-To skip Stage 3, unzip the
+Reproduce Figure 3 (no data needed; several hours on six cores). Runs already in
+`results/phantom_rho.json` are skipped, so delete that file to start afresh:
+
+```bash
+python 4_optimising_parameters/phantom_validation.py --jobs 6
+python 4_optimising_parameters/phantom_validation.py --jobs 6 --cone both
+python docs/figures/make_phantom_validation.py
+```
+
+For Figure 2 without running Stage 3, unzip the
 [v1.0.0 release](https://github.com/1ssot0pe/HiP-CT_Structure_Tensor/releases)
 archive at the repository root; it holds all five recorded runs.
 
